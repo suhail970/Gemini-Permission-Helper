@@ -418,7 +418,18 @@ function scanNeedsFallback(scan) {
   }
 
   const pendingMs = scan.result.pendingRafForMs;
-  return Number.isFinite(pendingMs) && pendingMs >= WATCHDOG_PENDING_RAF_MS;
+  if (Number.isFinite(pendingMs) && pendingMs >= WATCHDOG_PENDING_RAF_MS) {
+    return true;
+  }
+
+  return (
+    scan.result.promptCandidate === true &&
+    (scan.result.status === "idle" ||
+      scan.result.status === "none" ||
+      scan.result.status === "not_ready" ||
+      scan.result.status === "revealing" ||
+      scan.result.status === "ambiguous")
+  );
 }
 
 async function performWatchdog() {

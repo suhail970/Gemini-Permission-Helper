@@ -161,7 +161,9 @@
     return button.closest("gem-button") === host ? button : null;
   }
 
-  function inspectBanner(banner) {
+  function inspectBanner(banner, options = {}) {
+    const requireVisible = !options || options.requireVisible !== false;
+
     if (
       !banner ||
       banner.localName !== "gem-banner" ||
@@ -176,7 +178,7 @@
       return null;
     }
 
-    if (!isElementVisible(banner)) {
+    if (requireVisible && !isElementVisible(banner)) {
       return null;
     }
 
@@ -335,8 +337,34 @@
     return { status: "matched", prompt: matches[0] };
   }
 
+  function hasPromptCandidate(doc = document) {
+    if (!doc || typeof doc.querySelectorAll !== "function") {
+      return false;
+    }
+
+    let banners;
+    try {
+      banners = Array.from(doc.querySelectorAll(BANNER_SELECTOR));
+    } catch {
+      return false;
+    }
+
+    for (const banner of banners) {
+      try {
+        if (inspectBanner(banner, { requireVisible: false })) {
+          return true;
+        }
+      } catch {
+        // A malformed or re-rendering banner cannot count as a candidate.
+      }
+    }
+
+    return false;
+  }
+
   globalThis.GPHPromptDetector = Object.freeze({
     findActivePrompt,
+    hasPromptCandidate,
     inspectBanner,
     isButtonEnabled,
     isElementRendered,

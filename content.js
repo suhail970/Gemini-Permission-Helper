@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const CONTENT_VERSION = "0.2.0";
+  const CONTENT_VERSION = "0.2.1";
   const STORAGE_KEY = "gphState";
   const SCAN_DEBOUNCE_MS = 120;
   const SAFETY_SCAN_INTERVAL_MS = 750;
@@ -309,7 +309,8 @@
                 pendingRafForMs:
                   since > 0
                     ? Math.min(3600000, Math.max(0, Date.now() - since))
-                    : 0
+                    : 0,
+                promptCandidate: detector.hasPromptCandidate(document) === true
               }
             : null
       });

@@ -17,7 +17,7 @@ const manifest = JSON.parse(readProjectFile("manifest.json"));
 test("manifest uses MV3 with minimal permissions and Gemini-only access", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Gemini Permission Helper");
-  assert.equal(manifest.version, "0.2.0");
+  assert.equal(manifest.version, "0.2.1");
   assert.equal(manifest.minimum_chrome_version, "120");
   assert.equal(
     manifest.version,

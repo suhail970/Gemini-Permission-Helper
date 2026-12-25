@@ -19,6 +19,22 @@
     typeof globalThis.cancelAnimationFrame === "function"
       ? globalThis.cancelAnimationFrame.bind(globalThis)
       : null;
+  const nativeHasFocus =
+    typeof Document.prototype.hasFocus === "function"
+      ? Document.prototype.hasFocus
+      : null;
+  const hasFocusDescriptor = Object.getOwnPropertyDescriptor(
+    Document.prototype,
+    "hasFocus"
+  );
+  const nativeRequestIdleCallback =
+    typeof globalThis.requestIdleCallback === "function"
+      ? globalThis.requestIdleCallback.bind(globalThis)
+      : null;
+  const nativeCancelIdleCallback =
+    typeof globalThis.cancelIdleCallback === "function"
+      ? globalThis.cancelIdleCallback.bind(globalThis)
+      : null;
 
   function assistEnabled() {
     const root = document.documentElement;
@@ -70,7 +86,80 @@
   overrideVisibilityProperty("visibilityState", visibilityDescriptor, "hidden");
   overrideVisibilityProperty("hidden", hiddenDescriptor, true);
 
-  if (nativeRequestAnimationFrame) {
+  if (
+    nativeHasFocus &&
+    (!hasFocusDescriptor || hasFocusDescriptor.configurable === true)
+  ) {
+    Object.defineProperty(Document.prototype, "hasFocus", {
+      configurable: true,
+      enumerable: hasFocusDescriptor ? hasFocusDescriptor.enumerable : false,
+      writable: hasFocusDescriptor ? hasFocusDescriptor.writable : true,
+      value: function hasFocus() {
+        if (assistEnabled() && actuallyHidden()) {
+          return true;
+        }
+        return nativeHasFocus.call(this);
+      }
+    });
+  }
+
+  let assistWasEnabled = assistEnabled();
+
+  function dispatchAssistTransition(enabled) {
+    if (!actuallyHidden()) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      if (!actuallyHidden() || assistEnabled() !== enabled) {
+        return;
+      }
+
+      if (enabled) {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      } else {
+        window.dispatchEvent(new Event("blur"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+  }
+
+  function handleAssistAttributeChange() {
+    const enabled = assistEnabled();
+    if (enabled === assistWasEnabled) {
+      return;
+    }
+
+    assistWasEnabled = enabled;
+    dispatchAssistTransition(enabled);
+  }
+
+  function observeAssistAttribute() {
+    const root = document.documentElement;
+    if (!root) {
+      return false;
+    }
+
+    const observer = new MutationObserver(handleAssistAttributeChange);
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: [ASSIST_ATTRIBUTE]
+    });
+    assistWasEnabled = assistEnabled();
+    return true;
+  }
+
+  if (!observeAssistAttribute()) {
+    const rootObserver = new MutationObserver(() => {
+      if (observeAssistAttribute()) {
+        rootObserver.disconnect();
+      }
+    });
+    rootObserver.observe(document, { childList: true });
+  }
+
+  if (nativeRequestAnimationFrame || nativeRequestIdleCallback) {
     let pendingCount = 0;
     let pendingSince = 0;
     let nextShimId = 2147480000;
@@ -104,38 +193,89 @@
       syncPendingAttribute();
     }
 
-    globalThis.requestAnimationFrame = function requestAnimationFrame(callback) {
-      if (typeof callback !== "function") {
-        return nativeRequestAnimationFrame(callback);
+    function scheduleShim(callback, delay) {
+      const id = nextShimId;
+      nextShimId = nextShimId >= 2147483000 ? 2147480000 : nextShimId + 1;
+      addPending();
+      const timer = setTimeout(() => {
+        shimTimers.delete(id);
+        settlePending();
+        callback();
+      }, delay);
+      shimTimers.set(id, timer);
+      return id;
+    }
+
+    function cancelShim(id) {
+      if (!shimTimers.has(id)) {
+        return false;
       }
 
-      if (assistEnabled() && actuallyHidden()) {
-        const id = nextShimId;
-        nextShimId = nextShimId >= 2147483000 ? 2147480000 : nextShimId + 1;
-        addPending();
-        const timer = setTimeout(() => {
-          shimTimers.delete(id);
-          settlePending();
-          callback(performance.now());
-        }, 16);
-        shimTimers.set(id, timer);
-        return id;
-      }
+      const timer = shimTimers.get(id);
+      shimTimers.delete(id);
+      clearTimeout(timer);
+      settlePending();
+      return true;
+    }
 
-      return nativeRequestAnimationFrame(callback);
-    };
-
-    if (nativeCancelAnimationFrame) {
-      globalThis.cancelAnimationFrame = function cancelAnimationFrame(id) {
-        if (shimTimers.has(id)) {
-          const timer = shimTimers.get(id);
-          shimTimers.delete(id);
-          clearTimeout(timer);
-          settlePending();
-          return;
+    if (nativeRequestAnimationFrame) {
+      globalThis.requestAnimationFrame = function requestAnimationFrame(callback) {
+        if (typeof callback !== "function") {
+          return nativeRequestAnimationFrame(callback);
         }
-        nativeCancelAnimationFrame(id);
+
+        if (assistEnabled() && actuallyHidden()) {
+          return scheduleShim(() => callback(performance.now()), 16);
+        }
+
+        return nativeRequestAnimationFrame(callback);
       };
+
+      if (nativeCancelAnimationFrame) {
+        globalThis.cancelAnimationFrame = function cancelAnimationFrame(id) {
+          if (!cancelShim(id)) {
+            nativeCancelAnimationFrame(id);
+          }
+        };
+      }
+    }
+
+    if (nativeRequestIdleCallback) {
+      globalThis.requestIdleCallback = function requestIdleCallback(
+        callback,
+        options
+      ) {
+        if (typeof callback !== "function") {
+          return nativeRequestIdleCallback(callback, options);
+        }
+
+        if (assistEnabled() && actuallyHidden()) {
+          const timeout =
+            options &&
+            Number.isFinite(options.timeout) &&
+            options.timeout >= 0
+              ? Math.min(50, options.timeout)
+              : 1;
+          return scheduleShim(
+            () =>
+              callback({
+                didTimeout: true,
+                timeRemaining: () => 50
+              }),
+            timeout
+          );
+        }
+
+        return nativeRequestIdleCallback(callback, options);
+      };
+
+      if (nativeCancelIdleCallback) {
+        globalThis.cancelIdleCallback = function cancelIdleCallback(id) {
+          if (!cancelShim(id)) {
+            nativeCancelIdleCallback(id);
+          }
+        };
+      }
     }
   }
 })();
