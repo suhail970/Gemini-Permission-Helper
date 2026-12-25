@@ -24,7 +24,9 @@ import {
 const ALLOWED_UI_PAGES = new Set(["popup.html", "dashboard.html"]);
 const TAB_MESSAGE_TIMEOUT_MS = 1500;
 const WATCHDOG_ALARM_NAME = "gph-background-watchdog";
-const WATCHDOG_PERIOD_MINUTES = 0.5;
+const WATCHDOG_PERIOD_MINUTES = 2;
+const GEMINI_RELOAD_ALARM_NAME = "gph-gemini-page-reload";
+const GEMINI_RELOAD_PERIOD_MINUTES = 3;
 const WATCHDOG_SCAN_TIMEOUT_MS = 1200;
 const WATCHDOG_FALLBACK_SCAN_TIMEOUT_MS = 600;
 const WATCHDOG_FALLBACK_ACTIVATION_DELAY_MS = 300;
@@ -46,51 +48,54 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function syncWatchdogAlarmFromState(state) {
+async function syncRepeatingAlarm(name, periodInMinutes, active) {
   try {
-    const active = toPublicState(state).effective.autoApprovalActive === true;
-
     if (!active) {
-      await chrome.alarms.clear(WATCHDOG_ALARM_NAME);
+      await chrome.alarms.clear(name);
       return;
     }
 
-    const existing = await chrome.alarms.get(WATCHDOG_ALARM_NAME);
-    if (
-      existing &&
-      (existing.periodInMinutes === WATCHDOG_PERIOD_MINUTES ||
-        existing.periodInMinutes === 1)
-    ) {
+    const existing = await chrome.alarms.get(name);
+    if (existing && existing.periodInMinutes === periodInMinutes) {
       return;
     }
 
     if (existing) {
-      await chrome.alarms.clear(WATCHDOG_ALARM_NAME);
+      await chrome.alarms.clear(name);
     }
 
-    try {
-      await chrome.alarms.create(WATCHDOG_ALARM_NAME, {
-        delayInMinutes: WATCHDOG_PERIOD_MINUTES,
-        periodInMinutes: WATCHDOG_PERIOD_MINUTES
-      });
-    } catch {
-      await chrome.alarms.create(WATCHDOG_ALARM_NAME, {
-        delayInMinutes: 1,
-        periodInMinutes: 1
-      });
-    }
+    await chrome.alarms.create(name, {
+      delayInMinutes: periodInMinutes,
+      periodInMinutes
+    });
   } catch (error) {
     console.warn(
-      "Gemini Permission Helper: background watchdog alarm could not be updated.",
+      `Gemini Permission Helper: alarm "${name}" could not be updated.`,
       error
     );
   }
 }
 
+async function syncBackgroundAlarmsFromState(state) {
+  const active = toPublicState(state).effective.autoApprovalActive === true;
+  await Promise.all([
+    syncRepeatingAlarm(
+      WATCHDOG_ALARM_NAME,
+      WATCHDOG_PERIOD_MINUTES,
+      active
+    ),
+    syncRepeatingAlarm(
+      GEMINI_RELOAD_ALARM_NAME,
+      GEMINI_RELOAD_PERIOD_MINUTES,
+      active
+    )
+  ]);
+}
+
 function initializeStorage() {
   return initializeState()
     .then(async (state) => {
-      await syncWatchdogAlarmFromState(state);
+      await syncBackgroundAlarmsFromState(state);
       return state;
     })
     .catch((error) => {
@@ -109,8 +114,14 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm && alarm.name === WATCHDOG_ALARM_NAME) {
+  if (!alarm) {
+    return;
+  }
+
+  if (alarm.name === WATCHDOG_ALARM_NAME) {
     void requestWatchdogRun();
+  } else if (alarm.name === GEMINI_RELOAD_ALARM_NAME) {
+    void requestGeminiReload();
   }
 });
 
@@ -432,11 +443,72 @@ function scanNeedsFallback(scan) {
   );
 }
 
+async function reloadGeminiTabs() {
+  await initializationTask;
+  const state = await getState();
+  if (toPublicState(state).effective.autoApprovalActive !== true) {
+    await syncRepeatingAlarm(
+      GEMINI_RELOAD_ALARM_NAME,
+      GEMINI_RELOAD_PERIOD_MINUTES,
+      false
+    );
+    return;
+  }
+
+  let tabs;
+  try {
+    tabs = await chrome.tabs.query({ url: GEMINI_MATCH_PATTERN });
+  } catch (error) {
+    console.warn("Gemini Permission Helper: Gemini reload lookup failed.", error);
+    return;
+  }
+
+  if (!Array.isArray(tabs)) {
+    return;
+  }
+
+  for (const tab of tabs) {
+    if (
+      !Number.isInteger(tab.id) ||
+      tab.id < 0 ||
+      tab.discarded === true ||
+      typeof tab.url !== "string" ||
+      !tab.url.startsWith("https://gemini.google.com/")
+    ) {
+      continue;
+    }
+
+    try {
+      await chrome.tabs.reload(tab.id);
+    } catch (error) {
+      console.warn(
+        "Gemini Permission Helper: Gemini tab reload failed.",
+        error
+      );
+    }
+  }
+}
+
+let reloadTask = null;
+
+function requestGeminiReload() {
+  if (!reloadTask) {
+    reloadTask = reloadGeminiTabs()
+      .catch((error) => {
+        console.warn("Gemini Permission Helper: Gemini reload task failed.", error);
+      })
+      .finally(() => {
+        reloadTask = null;
+      });
+  }
+  return reloadTask;
+}
+
 async function performWatchdog() {
   await initializationTask;
   const state = await getState();
   if (toPublicState(state).effective.autoApprovalActive !== true) {
-    await syncWatchdogAlarmFromState(state);
+    await syncBackgroundAlarmsFromState(state);
     return;
   }
 
@@ -599,7 +671,7 @@ async function commitUiChange(transform) {
   await initializationTask;
   const nextState = await commitState(transform);
   void broadcastContentState(nextState);
-  await syncWatchdogAlarmFromState(nextState);
+  await syncBackgroundAlarmsFromState(nextState);
   const connection = await getConnectionStatus();
 
   return success({
