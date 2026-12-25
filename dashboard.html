@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Dashboard · Gemini Permission Helper</title>
+  <link rel="icon" type="image/png" href="icons/icon32.png">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Dashboard navigation">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+            <path d="m8.6 12 2.3 2.3 4.5-4.8"/>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <span class="brand-name">Gemini Permission Helper</span>
+          <span class="brand-sub">Control dashboard</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <a class="nav-link is-active" href="#overview" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>
+          </svg>
+          <span>Overview</span>
+        </a>
+        <a class="nav-link" href="#activity">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3.5 12h4l2.2-5 4 10 2.3-5h4.5"/>
+          </svg>
+          <span>Activity</span>
+        </a>
+        <span class="nav-link is-disabled" aria-disabled="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h10"/>
+            <path d="M18 7h2"/>
+            <circle cx="16" cy="7" r="2"/>
+            <path d="M4 17h2"/>
+            <path d="M10 17h10"/>
+            <circle cx="8" cy="17" r="2"/>
+          </svg>
+          <span>Permission rules</span>
+          <span class="nav-tag">Soon</span>
+        </span>
+        <a class="nav-link" href="#safety">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+            <path d="M12 8.5v4.5"/>
+            <path d="M12 15.8h.01"/>
+          </svg>
+          <span>Safety</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-note">
+        <span class="sidebar-note-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <circle cx="12" cy="12" r="8.5"/>
+            <path d="M12 11v5"/>
+            <path d="M12 8h.01"/>
+          </svg>
+        </span>
+        <div>
+          <span class="sidebar-note-label">Stage 2</span>
+          <strong>Guarded prompt approval</strong>
+          <p>Only the verified Gemini Browser prompt can be clicked.</p>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>Version <span id="versionLabel">0.1.0</span></span>
+        <span>Not affiliated with Google</span>
+      </div>
+    </aside>
+
+    <main id="mainContent" class="main" tabindex="-1">
+      <header id="overview" class="page-header">
+        <div>
+          <p class="eyebrow">Dashboard</p>
+          <h1>Overview</h1>
+          <p class="page-subtitle">Monitors Gemini and clicks only the verified Allow button for the Browser confirmation prompt.</p>
+        </div>
+        <div class="stage-badge">
+          <span class="stage-badge-dot" aria-hidden="true"></span>
+          <span>Stage 2 · Guarded approval</span>
+        </div>
+      </header>
+
+      <section id="emergencyBanner" class="banner banner-danger" role="alert" hidden>
+        <span class="banner-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M12 3.5 21 19H3L12 3.5Z"/>
+            <path d="M12 9v4.5"/>
+            <path d="M12 16.5h.01"/>
+          </svg>
+        </span>
+        <div>
+          <strong>Emergency stop active</strong>
+          <p>All extension activity is paused. Reset it from the Emergency stop card when you are ready.</p>
+        </div>
+      </section>
+
+      <div id="errorBanner" class="banner banner-error" role="alert" hidden></div>
+
+      <section class="stats-grid" aria-label="Activity summary">
+        <article class="stat-card accent-blue">
+          <div class="stat-top">
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M4 6.5h16"/>
+                <path d="M4 12h16"/>
+                <path d="M4 17.5h10"/>
+              </svg>
+            </span>
+            <span class="stat-label">Total requests detected</span>
+          </div>
+          <div id="statTotal" class="stat-value">0</div>
+          <p class="stat-hint">Exact Browser prompts detected</p>
+        </article>
+
+        <article class="stat-card accent-purple">
+          <div class="stat-top">
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+                <path d="m8.7 12 2.2 2.2 4.4-4.7"/>
+              </svg>
+            </span>
+            <span class="stat-label">Automatically handled</span>
+          </div>
+          <div id="statAuto" class="stat-value">0</div>
+          <p class="stat-hint">Allow clicked and prompt closed</p>
+        </article>
+
+        <article class="stat-card accent-amber">
+          <div class="stat-top">
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <circle cx="12" cy="12" r="8.5"/>
+                <path d="M12 7.5V12l3 2"/>
+              </svg>
+            </span>
+            <span class="stat-label">Needs review</span>
+          </div>
+          <div id="statReview" class="stat-value">0</div>
+          <p class="stat-hint">Prompts left for you to check</p>
+        </article>
+
+        <article class="stat-card accent-rose">
+          <div class="stat-top">
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <circle cx="12" cy="12" r="8.5"/>
+                <path d="m8.7 8.7 6.6 6.6"/>
+                <path d="m15.3 8.7-6.6 6.6"/>
+              </svg>
+            </span>
+            <span class="stat-label">Blocked</span>
+          </div>
+          <div id="statBlocked" class="stat-value">0</div>
+          <p class="stat-hint">Unsafe or unclear prompts</p>
+        </article>
+      </section>
+
+      <div class="primary-grid">
+        <section class="card controls-card" aria-labelledby="controlsTitle">
+          <div class="card-header">
+            <div>
+              <p class="section-eyebrow">Preferences</p>
+              <h2 id="controlsTitle">Extension controls</h2>
+              <p class="card-subtitle">Turn monitoring on or off. Automatic approval is off by default and clicks only the verified Allow button once per Browser prompt.</p>
+            </div>
+            <span class="soft-chip">Guarded approval</span>
+          </div>
+
+          <div class="control-list">
+            <div class="control-row">
+              <span class="control-icon tone-blue" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M2.8 12s3.3-5.7 9.2-5.7S21.2 12 21.2 12s-3.3 5.7-9.2 5.7S2.8 12 2.8 12Z"/>
+                  <circle cx="12" cy="12" r="2.8"/>
+                </svg>
+              </span>
+              <div class="control-copy">
+                <div class="control-title-line">
+                  <span id="monitoringLabel" class="control-title">Monitoring</span>
+                  <span id="monitoringState" class="control-state" data-state="loading">Checking</span>
+                </div>
+                <p id="monitoringDescription">Keeps the prompt watcher ready in your open Gemini tab.</p>
+              </div>
+              <button id="monitoringSwitch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="monitoringLabel" aria-describedby="monitoringDescription" disabled>
+                <span class="switch-knob" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="row-divider" aria-hidden="true"></div>
+
+            <div class="control-row">
+              <span class="control-icon tone-purple" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+                  <path d="m8.8 12.1 2.1 2.1 4.4-4.6"/>
+                </svg>
+              </span>
+              <div class="control-copy">
+                <div class="control-title-line">
+                  <span id="autoApproveLabel" class="control-title">Automatic approval</span>
+                  <span id="autoApproveState" class="control-state" data-state="loading">Checking</span>
+                </div>
+                <p id="autoApproveDescription">Clicks only the verified Allow button for Gemini's Browser request, once per prompt. Prompts already open when enabled are left for you.</p>
+              </div>
+              <button id="autoApproveSwitch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoApproveLabel" aria-describedby="autoApproveDescription" disabled>
+                <span class="switch-knob" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <section id="safety" class="card emergency-card" aria-labelledby="safetyTitle">
+          <div class="emergency-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M12 3v8"/>
+              <path d="M6.7 6.7a8 8 0 1 0 10.6 0"/>
+            </svg>
+          </div>
+          <p class="section-eyebrow">Safety control</p>
+          <h2 id="safetyTitle">Emergency stop</h2>
+          <p id="emergencyHelp" class="emergency-text">Immediately pause all extension activity. Your Gemini tabs are left untouched.</p>
+          <button id="emergencyButton" class="emergency-button" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M12 3v8"/>
+              <path d="M6.7 6.7a8 8 0 1 0 10.6 0"/>
+            </svg>
+            <span id="emergencyButtonLabel">Emergency stop</span>
+          </button>
+          <p class="emergency-footnote">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="8.5"/>
+              <path d="M12 11v5"/>
+              <path d="M12 8h.01"/>
+            </svg>
+            <span>Resetting resumes monitoring, but automatic approval always stays off until you enable it separately.</span>
+          </p>
+        </section>
+      </div>
+
+      <div class="secondary-grid">
+        <section class="card connection-card" aria-labelledby="connectionHeading">
+          <div class="card-header">
+            <div>
+              <p class="section-eyebrow">Background observer</p>
+              <h2 id="connectionHeading">Gemini connection</h2>
+            </div>
+            <button id="checkAgain" class="button button-quiet" type="button" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M20 11a8 8 0 0 0-14.7-3.7L4 9"/>
+                <path d="M4 4v5h5"/>
+                <path d="M4 13a8 8 0 0 0 14.7 3.7L20 15"/>
+                <path d="M20 20v-5h-5"/>
+              </svg>
+              <span>Check again</span>
+            </button>
+          </div>
+
+          <div id="connectionState" class="connection-state" data-tone="neutral" aria-live="polite">
+            <span id="connectionDot" class="status-dot tone-neutral" aria-hidden="true"></span>
+            <div>
+              <strong id="connectionTitle">Checking Gemini...</strong>
+              <p id="connectionDetail">Looking for an open Gemini tab.</p>
+            </div>
+          </div>
+
+          <p class="connection-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="8.5"/>
+              <path d="M12 11v5"/>
+              <path d="M12 8h.01"/>
+            </svg>
+            <span>The helper runs only in open Gemini tabs. Keep Chrome open and avoid discarding the Gemini tab while monitoring.</span>
+          </p>
+        </section>
+
+        <section class="card stage-card" aria-labelledby="stageHeading">
+          <div class="card-header">
+            <div>
+              <p class="section-eyebrow">Rollout</p>
+              <h2 id="stageHeading">Stage 2 status</h2>
+            </div>
+          </div>
+
+          <ul class="status-list">
+            <li>
+              <span class="status-bullet is-ready" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="m6.5 12.5 3.6 3.6 7.4-8"/>
+                </svg>
+              </span>
+              <div class="status-text">
+                <strong>Extension foundation</strong>
+                <span>Settings, controls, stats and activity are ready.</span>
+              </div>
+              <span class="pill pill-success">Ready</span>
+            </li>
+            <li>
+              <span class="status-bullet" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M2.8 12s3.3-5.7 9.2-5.7S21.2 12 21.2 12s-3.3 5.7-9.2 5.7S2.8 12 2.8 12Z"/>
+                  <circle cx="12" cy="12" r="2.8"/>
+                </svg>
+              </span>
+              <div class="status-text">
+                <strong>Gemini observer</strong>
+                <span id="statusObserverDetail">Checking open Gemini tabs.</span>
+              </div>
+              <span id="statusObserver" class="pill pill-neutral">Checking</span>
+            </li>
+            <li>
+              <span class="status-bullet is-muted" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <circle cx="10.8" cy="10.8" r="6.3"/>
+                  <path d="m15.5 15.5 4.2 4.2"/>
+                </svg>
+              </span>
+              <div class="status-text">
+                <strong>Prompt detection</strong>
+                <span>Matches only Gemini's verified Browser prompt and both buttons.</span>
+              </div>
+              <span class="pill pill-success">Ready</span>
+            </li>
+            <li>
+              <span class="status-bullet is-muted" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/>
+                  <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/>
+                </svg>
+              </span>
+              <div class="status-text">
+                <strong>Automatic approval</strong>
+                <span>Clicks Allow once, waits for the prompt to close, and never retries.</span>
+              </div>
+              <span class="pill pill-success">Guarded</span>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <section id="activity" class="card activity-card" aria-labelledby="activityHeading">
+        <div class="card-header">
+          <div>
+            <p class="section-eyebrow">Audit trail</p>
+            <h2 id="activityHeading">Recent activity</h2>
+            <p class="card-subtitle">Automatic approvals and prompts left for you are recorded here with their date and time.</p>
+          </div>
+          <span class="pill pill-neutral">Newest first</span>
+        </div>
+
+        <div id="activityList" class="activity-list" hidden></div>
+
+        <div id="activityEmpty" class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="4.5" y="4" width="15" height="16.5" rx="2.6"/>
+              <path d="M8.5 9h7"/>
+              <path d="M8.5 12.7h7"/>
+              <path d="M8.5 16.4h4.2"/>
+            </svg>
+          </span>
+          <h3>Nothing to show yet</h3>
+          <p>When the verified Gemini Browser prompt appears while monitoring is on, its result will be listed here.</p>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>Gemini Permission Helper · Stage 2</span>
+        <span>Guarded approval · Not affiliated with Google</span>
+      </footer>
+    </main>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

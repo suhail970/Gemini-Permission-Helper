@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Gemini Permission Helper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup-shell" aria-labelledby="appTitle">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+            <path d="m8.6 12 2.3 2.3 4.5-4.8"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 id="appTitle">Gemini Permission Helper</h1>
+          <p>Control center</p>
+        </div>
+      </div>
+      <span class="version-chip">v<span id="versionLabel">0.1.0</span></span>
+    </header>
+
+    <section id="emergencyBanner" class="alert alert-danger" role="alert" hidden>
+      <span class="alert-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <path d="M12 3.5 21 19H3L12 3.5Z"/>
+          <path d="M12 9v4.5"/>
+          <path d="M12 16.5h.01"/>
+        </svg>
+      </span>
+      <div>
+        <strong>Emergency stop active</strong>
+        <p>All extension activity is paused. Reset it below when you are ready.</p>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="alert alert-error" role="alert" hidden></div>
+
+    <section id="connectionCard" class="connection-card" data-tone="neutral" aria-labelledby="connectionTitle" aria-live="polite">
+      <div class="connection-orb" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <circle cx="12" cy="12" r="8.5"/>
+          <path d="M3.8 12h16.4"/>
+          <path d="M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5Z"/>
+        </svg>
+      </div>
+      <div class="connection-copy">
+        <div class="connection-heading">
+          <span id="connectionDot" class="status-dot tone-neutral" aria-hidden="true"></span>
+          <h2 id="connectionTitle">Checking Gemini...</h2>
+        </div>
+        <p id="connectionDetail">Looking for an open Gemini tab.</p>
+      </div>
+    </section>
+
+    <section class="control-panel" aria-labelledby="controlsHeading">
+      <div class="panel-heading">
+        <h2 id="controlsHeading">Controls</h2>
+        <span class="mode-chip">Guarded approval</span>
+      </div>
+
+      <div class="control-row">
+        <span class="control-icon tone-blue" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M2.8 12s3.3-5.7 9.2-5.7S21.2 12 21.2 12s-3.3 5.7-9.2 5.7S2.8 12 2.8 12Z"/>
+            <circle cx="12" cy="12" r="2.8"/>
+          </svg>
+        </span>
+        <div class="control-copy">
+          <div class="control-title-line">
+            <span id="monitoringLabel" class="control-title">Monitoring</span>
+            <span id="monitoringState" class="control-state" data-state="loading">Checking</span>
+          </div>
+          <p id="monitoringDescription">Watches for Gemini's Browser confirmation prompt.</p>
+        </div>
+        <button id="monitoringSwitch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="monitoringLabel" aria-describedby="monitoringDescription" disabled>
+          <span class="switch-knob" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="row-divider" aria-hidden="true"></div>
+
+      <div class="control-row">
+        <span class="control-icon tone-purple" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M12 3.2 19 6v5.4c0 4.3-2.8 7.4-7 9.2-4.2-1.8-7-4.9-7-9.2V6l7-2.8Z"/>
+            <path d="m8.8 12.1 2.1 2.1 4.4-4.6"/>
+          </svg>
+        </span>
+        <div class="control-copy">
+          <div class="control-title-line">
+            <span id="autoApproveLabel" class="control-title">Automatic approval</span>
+            <span id="autoApproveState" class="control-state" data-state="loading">Checking</span>
+          </div>
+          <p id="autoApproveDescription">Clicks only the verified Allow button for Gemini's Browser request, once per prompt.</p>
+        </div>
+        <button id="autoApproveSwitch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoApproveLabel" aria-describedby="autoApproveDescription" disabled>
+          <span class="switch-knob" aria-hidden="true"></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="stop-panel" aria-labelledby="emergencyHeading">
+      <div class="stop-copy">
+        <div class="stop-title-row">
+          <span class="stop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M12 3v8"/>
+              <path d="M6.7 6.7a8 8 0 1 0 10.6 0"/>
+            </svg>
+          </span>
+          <h2 id="emergencyHeading">Emergency stop</h2>
+        </div>
+        <p id="emergencyHelp">Pause all extension activity immediately. Resetting never turns automatic approval back on.</p>
+      </div>
+      <button id="emergencyButton" class="emergency-button" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M12 3v8"/>
+          <path d="M6.7 6.7a8 8 0 1 0 10.6 0"/>
+        </svg>
+        <span id="emergencyButtonLabel">Emergency stop</span>
+      </button>
+    </section>
+
+    <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+    <footer class="footer">
+      <button id="openDashboard" class="button button-primary" type="button">
+        <span>Open dashboard</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M7 17 17 7"/>
+          <path d="M8 7h9v9"/>
+        </svg>
+      </button>
+      <p class="stage-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="8.5"/>
+          <path d="M12 11v5"/>
+          <path d="M12 8h.01"/>
+        </svg>
+        <span>Automatic approval is off by default and clicks only the exact Gemini Browser prompt.</span>
+      </p>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
