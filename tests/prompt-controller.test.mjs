@@ -9,6 +9,7 @@ const { createPromptController, DEFAULT_VERIFY_DELAY_MS } =
 function matchedPrompt(token, ready = true, needsScroll = false) {
   return {
     status: "matched",
+    tokens: [token],
     prompt: Object.freeze({
       token,
       ready,
@@ -16,6 +17,10 @@ function matchedPrompt(token, ready = true, needsScroll = false) {
       allowButton: Object.freeze({})
     })
   };
+}
+
+function ambiguousPrompts(...tokens) {
+  return { status: "ambiguous", prompt: null, tokens };
 }
 
 function makeHarness(overrides = {}) {
@@ -72,6 +77,7 @@ function makeHarness(overrides = {}) {
     calls,
     scan: () => controller.scan(),
     arm: () => controller.arm(),
+    disarm: () => controller.disarm(),
     setState(patch) {
       state = { ...state, ...patch };
     },
@@ -395,13 +401,88 @@ test("controller does not retry when revealing a prompt fails", () => {
   }
 });
 
-test("controller fails closed after ambiguous, unavailable, or throwing scans", () => {
+test("controller stays armed through ambiguous prompts and clicks once one prompt is clear", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+  assert.equal(harness.calls.click, 0);
+
+  harness.setResult(matchedPrompt("prompt-2"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-2"
+  });
+  assert.equal(harness.calls.click, 1);
+});
+
+test("controller handles overlapping prompts without skipping or double-clicking", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 1);
+
+  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+
+  harness.advance(100);
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+  assert.deepEqual(harness.calls.reports, ["detected", "unresolved"]);
+  assert.equal(harness.calls.click, 1);
+
+  harness.setResult(matchedPrompt("prompt-2"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-2"
+  });
+  assert.equal(harness.calls.click, 2);
+
+  harness.advance(100);
+  assert.deepEqual(harness.scan(), {
+    status: "waiting",
+    token: "prompt-2"
+  });
+
+  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.deepEqual(harness.scan(), {
+    status: "waiting",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 2);
+});
+
+test("controller verifies approval when the clicked token disappears during overlapping prompts", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.equal(harness.scan().status, "clicked");
+
+  harness.advance(100);
+  harness.setResult(ambiguousPrompts("prompt-2", "prompt-3"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+  assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
+  assert.equal(harness.calls.click, 1);
+
+  harness.setResult(matchedPrompt("prompt-2"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-2"
+  });
+  assert.equal(harness.calls.click, 2);
+});
+
+test("controller fails closed after unavailable or throwing scans", () => {
   for (const [label, breakScan, repairScan] of [
-    [
-      "ambiguous",
-      (harness) => harness.setResult({ status: "ambiguous", prompt: null }),
-      () => {}
-    ],
     [
       "unavailable",
       (harness) => harness.setResult({ status: "unavailable", prompt: null }),
@@ -418,11 +499,7 @@ test("controller fails closed after ambiguous, unavailable, or throwing scans", 
 
     breakScan(harness);
     const broken = harness.scan();
-    assert.equal(
-      broken.status,
-      label === "ambiguous" ? "ambiguous" : "unavailable",
-      label
-    );
+    assert.equal(broken.status, "unavailable", label);
     assert.equal(broken.token, null, label);
     assert.equal(harness.calls.click, 0, label);
 
@@ -436,6 +513,28 @@ test("controller fails closed after ambiguous, unavailable, or throwing scans", 
     assert.equal(harness.calls.click, 0, label);
     assert.deepEqual(harness.calls.reports, ["detected", "suppressed"], label);
   }
+});
+
+test("controller disarm immediately leaves a visible prompt for the user", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  assert.equal(harness.disarm(), false);
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.deepEqual(harness.scan(), {
+    status: "suppressed",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 0);
+
+  harness.setResult({ status: "none", prompt: null, tokens: [] });
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-2"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-2"
+  });
+  assert.equal(harness.calls.click, 1);
 });
 
 test("controller pauses without clicking and disarms after monitoring turns off", () => {

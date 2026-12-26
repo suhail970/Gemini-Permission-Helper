@@ -308,14 +308,14 @@
 
   function findActivePrompt(doc = document) {
     if (!doc || typeof doc.querySelectorAll !== "function") {
-      return { status: "unavailable", prompt: null };
+      return { status: "unavailable", prompt: null, tokens: null };
     }
 
     let banners;
     try {
       banners = Array.from(doc.querySelectorAll(BANNER_SELECTOR));
     } catch {
-      return { status: "unavailable", prompt: null };
+      return { status: "unavailable", prompt: null, tokens: null };
     }
 
     const matches = [];
@@ -327,14 +327,22 @@
     }
 
     if (matches.length === 0) {
-      return { status: "none", prompt: null };
+      return { status: "none", prompt: null, tokens: [] };
     }
 
     if (matches.length > 1) {
-      return { status: "ambiguous", prompt: null };
+      return {
+        status: "ambiguous",
+        prompt: null,
+        tokens: matches.map((match) => match.token)
+      };
     }
 
-    return { status: "matched", prompt: matches[0] };
+    return {
+      status: "matched",
+      prompt: matches[0],
+      tokens: [matches[0].token]
+    };
   }
 
   function hasPromptCandidate(doc = document) {

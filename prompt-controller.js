@@ -31,9 +31,23 @@
       throw new TypeError("Reveal callback must be a function when provided.");
     }
 
-    let cycle = null;
+    const promptStates = new Map();
     let verification = null;
     let autoArmed = false;
+
+    function stateFor(token) {
+      let promptState = promptStates.get(token);
+      if (!promptState) {
+        promptState = {
+          detected: false,
+          revealed: false,
+          attempted: false,
+          held: false
+        };
+        promptStates.set(token, promptState);
+      }
+      return promptState;
+    }
 
     function emit(kind) {
       try {
@@ -64,6 +78,11 @@
       return false;
     }
 
+    function disarm() {
+      autoArmed = false;
+      return false;
+    }
+
     function scan() {
       const currentTime = Number(now());
       const state = getState() || {};
@@ -73,7 +92,7 @@
       const result =
         monitoring || verification
           ? lookupPrompt()
-          : { status: "none", prompt: null };
+          : { status: "none", prompt: null, tokens: [] };
       const prompt =
         result.status === "matched" &&
         result.prompt &&
@@ -81,18 +100,33 @@
           ? result.prompt
           : null;
       const status = prompt ? "matched" : result.status;
+      const knownTokens = Array.isArray(result.tokens)
+        ? result.tokens.filter(
+            (token) => typeof token === "string" && token.length > 0
+          )
+        : null;
 
       if (verification) {
-        if (
+        if (knownTokens !== null) {
+          if (!knownTokens.includes(verification.token)) {
+            verification.vanished = true;
+          }
+        } else if (
           status === "none" ||
-          (status === "matched" && prompt.token !== verification.token)
+          (status === "matched" &&
+            prompt &&
+            prompt.token !== verification.token)
         ) {
           verification.vanished = true;
         }
 
         if (currentTime >= verification.deadline) {
           const stillSame =
-            status === "matched" && prompt.token === verification.token;
+            knownTokens !== null
+              ? knownTokens.includes(verification.token)
+              : status === "matched" &&
+                prompt !== null &&
+                prompt.token === verification.token;
           const outcome =
             verification.vanished && !stillSame ? "approved" : "unresolved";
           verification = null;
@@ -101,7 +135,6 @@
       }
 
       if (!monitoring) {
-        cycle = null;
         autoArmed = false;
         return { status: "paused", token: null };
       }
@@ -111,7 +144,6 @@
       }
 
       if (status === "none") {
-        cycle = null;
         if (autoActive) {
           autoArmed = true;
         }
@@ -119,27 +151,19 @@
       }
 
       if (!prompt) {
-        cycle = null;
-        autoArmed = false;
+        if (status !== "ambiguous") {
+          autoArmed = false;
+        }
         return { status, token: null };
       }
 
-      if (!cycle || cycle.token !== prompt.token) {
-        cycle = {
-          token: prompt.token,
-          detected: false,
-          attempted: false,
-          held: false,
-          revealed: false
-        };
-      }
-
-      if (!cycle.detected) {
-        cycle.detected = true;
+      const promptState = stateFor(prompt.token);
+      if (!promptState.detected) {
+        promptState.detected = true;
         emit("detected");
       }
 
-      if (verification || cycle.attempted || cycle.held) {
+      if (verification || promptState.attempted || promptState.held) {
         return { status: "waiting", token: prompt.token };
       }
 
@@ -148,7 +172,7 @@
       }
 
       if (!autoArmed) {
-        cycle.held = true;
+        promptState.held = true;
         emit("suppressed");
         return { status: "suppressed", token: prompt.token };
       }
@@ -156,10 +180,10 @@
       if (!prompt.ready) {
         if (
           prompt.needsScroll === true &&
-          !cycle.revealed &&
+          !promptState.revealed &&
           typeof revealPrompt === "function"
         ) {
-          cycle.revealed = true;
+          promptState.revealed = true;
           let revealed = false;
           try {
             revealed = revealPrompt(prompt) === true;
@@ -180,9 +204,9 @@
         clicked = false;
       }
 
-      cycle.attempted = true;
+      promptState.attempted = true;
       if (!clicked) {
-        cycle.held = true;
+        promptState.held = true;
         emit("click_failed");
         return { status: "click_failed", token: prompt.token };
       }
@@ -196,7 +220,7 @@
       return { status: "clicked", token: prompt.token };
     }
 
-    return Object.freeze({ arm, scan });
+    return Object.freeze({ arm, disarm, scan });
   }
 
   globalThis.GPHPromptController = Object.freeze({

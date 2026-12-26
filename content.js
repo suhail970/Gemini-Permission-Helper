@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const CONTENT_VERSION = "0.2.5";
+  const CONTENT_VERSION = "0.2.6";
   const STORAGE_KEY = "gphState";
   const SCAN_DEBOUNCE_MS = 120;
   const SAFETY_SCAN_INTERVAL_MS = 750;
@@ -113,6 +113,10 @@
           localState.autoApproveEnabled &&
           !localState.emergencyStop
         : localState.monitoringActive && localState.autoApproveEnabled;
+
+    if (!localState.autoApprovalActive) {
+      controller.disarm();
+    }
 
     syncBackgroundAssist();
     scheduleScan(0);
@@ -242,6 +246,14 @@
     const button = current.prompt.allowButton;
     if (typeof button.click !== "function") {
       return false;
+    }
+
+    if (typeof button.focus === "function") {
+      try {
+        button.focus({ preventScroll: true });
+      } catch {
+        // Focus is best-effort and can be blocked in a background tab.
+      }
     }
 
     button.click();
