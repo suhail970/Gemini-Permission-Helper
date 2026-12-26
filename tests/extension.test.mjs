@@ -17,7 +17,7 @@ const manifest = JSON.parse(readProjectFile("manifest.json"));
 test("manifest uses MV3 with minimal permissions and Gemini-only access", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Gemini Permission Helper");
-  assert.equal(manifest.version, "0.2.3");
+  assert.equal(manifest.version, "0.2.5");
   assert.equal(manifest.minimum_chrome_version, "120");
   assert.equal(
     manifest.version,
@@ -58,13 +58,23 @@ test("manifest uses MV3 with minimal permissions and Gemini-only access", () => 
   assert.equal(serialized.includes("scripting"), false);
 });
 
-test("background uses 2-minute watchdog and 3-minute Gemini-only reload alarms", () => {
+test("background uses 2-minute watchdog and 1-minute Gemini-only reload alarms", () => {
   const source = readProjectFile("background.js");
 
   assert.match(source, /const WATCHDOG_PERIOD_MINUTES = 2;/);
-  assert.match(source, /const GEMINI_RELOAD_PERIOD_MINUTES = 3;/);
+  assert.match(source, /const GEMINI_RELOAD_PERIOD_MINUTES = 1;/);
   assert.match(source, /const GEMINI_RELOAD_ALARM_NAME = "gph-gemini-page-reload";/);
   assert.match(source, /chrome\.tabs\.reload\(tab\.id\)/);
+});
+
+test("background scans hidden Gemini tabs without activating tabs or focusing windows", () => {
+  const source = readProjectFile("background.js");
+
+  assert.match(source, /await sendWatchdogScan\(tab\.id\);/);
+  assert.doesNotMatch(source, /chrome\.tabs\.update\s*\(/);
+  assert.doesNotMatch(source, /chrome\.windows\.update\s*\(/);
+  assert.doesNotMatch(source, /active:\s*true/);
+  assert.doesNotMatch(source, /WATCHDOG_FALLBACK/);
 });
 
 test("every manifest file reference exists and icons are real PNG files", () => {

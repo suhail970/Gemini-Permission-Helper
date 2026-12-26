@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Gemini Permission Helper",
   "short_name": "Gemini Helper",
-  "version": "0.2.3",
+  "version": "0.2.5",
   "description": "Clicks only Gemini's exact Browser confirmation Allow button, once per verified prompt. Not affiliated with Google.",
   "minimum_chrome_version": "120",
   "permissions": [
