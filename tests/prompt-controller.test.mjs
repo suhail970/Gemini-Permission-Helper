@@ -31,7 +31,7 @@ function makeHarness(overrides = {}) {
     autoApprovalActive: true,
     ...(overrides.state || {})
   };
-  let result = overrides.result ?? { status: "none", prompt: null };
+  let result = overrides.result ?? { status: "none", prompt: null, tokens: [] };
   let clickResult = overrides.clickResult ?? true;
   let clickThrows = overrides.clickThrows === true;
   let findThrows = overrides.findThrows === true;
@@ -76,8 +76,6 @@ function makeHarness(overrides = {}) {
     controller,
     calls,
     scan: () => controller.scan(),
-    arm: () => controller.arm(),
-    disarm: () => controller.disarm(),
     setState(patch) {
       state = { ...state, ...patch };
     },
@@ -111,7 +109,7 @@ test("controller exposes its frozen API and validates callbacks", () => {
 
   const callbacks = {
     getState: () => ({}),
-    findPrompt: () => ({ status: "none", prompt: null }),
+    findPrompt: () => ({ status: "none", prompt: null, tokens: [] }),
     clickAllow: () => false,
     report: () => {}
   };
@@ -129,34 +127,18 @@ test("controller exposes its frozen API and validates callbacks", () => {
   );
 });
 
-test("controller arms an existing prompt when auto approval was already on at load", () => {
+test("controller clicks an already-visible exact prompt as soon as auto approval is active", () => {
   const harness = makeHarness({ result: matchedPrompt("prompt-1") });
 
-  assert.equal(harness.calls.click, 0);
-  assert.equal(harness.arm(), true);
   assert.deepEqual(harness.scan(), {
     status: "clicked",
     token: "prompt-1"
   });
   assert.equal(harness.calls.click, 1);
-
-  const inactive = makeHarness({
-    state: { monitoringActive: false, autoApprovalActive: false },
-    result: matchedPrompt("prompt-2")
-  });
-  assert.equal(inactive.arm(), false);
-  inactive.setState({
-    monitoringActive: true,
-    autoApprovalActive: true
-  });
-  assert.deepEqual(inactive.scan(), {
-    status: "suppressed",
-    token: "prompt-2"
-  });
-  assert.equal(inactive.calls.click, 0);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
 });
 
-test("controller observes without clicking while auto is off and suppresses a prompt already showing when enabled", () => {
+test("controller observes while auto is off and clicks the same prompt when enabled", () => {
   const harness = makeHarness({
     state: { autoApprovalActive: false },
     result: matchedPrompt("prompt-1")
@@ -166,40 +148,20 @@ test("controller observes without clicking while auto is off and suppresses a pr
     status: "observed",
     token: "prompt-1"
   });
-  assert.deepEqual(harness.scan(), {
-    status: "observed",
-    token: "prompt-1"
-  });
   assert.equal(harness.calls.click, 0);
   assert.deepEqual(harness.calls.reports, ["detected"]);
 
+  harness.advance(50);
+  assert.equal(harness.scan().status, "observed");
+  assert.equal(harness.calls.click, 0);
+
   harness.setState({ autoApprovalActive: true });
   assert.deepEqual(harness.scan(), {
-    status: "suppressed",
+    status: "clicked",
     token: "prompt-1"
   });
-  assert.equal(harness.calls.click, 0);
-  assert.deepEqual(harness.calls.reports, ["detected", "suppressed"]);
-
-  harness.setResult({ status: "none", prompt: null });
-  assert.deepEqual(harness.scan(), { status: "idle", token: null });
-
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-2"
-  });
   assert.equal(harness.calls.click, 1);
-
-  harness.advance(100);
-  harness.setResult({ status: "none", prompt: null });
-  assert.deepEqual(harness.scan(), { status: "idle", token: null });
-  assert.deepEqual(harness.calls.reports, [
-    "detected",
-    "suppressed",
-    "detected",
-    "approved"
-  ]);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
 });
 
 test("controller clicks once and reports approval only after the prompt disappears", () => {
@@ -219,22 +181,21 @@ test("controller clicks once and reports approval only after the prompt disappea
     status: "waiting",
     token: "prompt-1"
   });
+  assert.equal(harness.calls.click, 1);
 
   harness.advance(40);
-  harness.setResult({ status: "none", prompt: null });
-  assert.deepEqual(harness.scan(), { status: "idle", token: null });
+  harness.setResult({ status: "none", prompt: null, tokens: [] });
+  assert.equal(harness.scan().status, "idle");
+  assert.equal(harness.calls.click, 1);
   assert.deepEqual(harness.calls.reports, ["detected"]);
 
   harness.advance(60);
-  assert.deepEqual(harness.scan(), { status: "idle", token: null });
-  assert.equal(harness.calls.click, 1);
-  assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
-
   assert.equal(harness.scan().status, "idle");
+  assert.equal(harness.calls.click, 1);
   assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
 });
 
-test("controller does not retry unresolved prompts but can click a later distinct prompt", () => {
+test("controller retries the same prompt when it remains open and reports approval when it closes", () => {
   const harness = makeHarness();
 
   assert.equal(harness.scan().status, "idle");
@@ -248,12 +209,138 @@ test("controller does not retry unresolved prompts but can click a later distinc
     token: "prompt-1"
   });
   assert.equal(harness.calls.click, 1);
-  assert.deepEqual(harness.calls.reports, ["detected", "unresolved"]);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
 
-  harness.advance(500);
+  harness.advance(999);
   assert.equal(harness.scan().status, "waiting");
   assert.equal(harness.calls.click, 1);
+
+  harness.advance(1);
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 2);
+
+  harness.advance(100);
+  assert.equal(harness.scan().status, "waiting");
+  assert.equal(harness.calls.click, 2);
+
+  harness.advance(2000);
+  assert.equal(harness.scan().status, "clicked");
+  assert.equal(harness.calls.click, 3);
+
+  harness.advance(100);
+  assert.equal(harness.scan().status, "waiting");
   assert.deepEqual(harness.calls.reports, ["detected", "unresolved"]);
+
+  harness.advance(4000);
+  assert.equal(harness.scan().status, "clicked");
+  assert.equal(harness.calls.click, 4);
+
+  harness.advance(100);
+  assert.equal(harness.scan().status, "waiting");
+  assert.deepEqual(harness.calls.reports, ["detected", "unresolved"]);
+
+  harness.advance(8000);
+  assert.equal(harness.scan().status, "clicked");
+  assert.equal(harness.calls.click, 5);
+
+  harness.setResult({ status: "none", prompt: null, tokens: [] });
+  harness.advance(100);
+  assert.equal(harness.scan().status, "idle");
+  assert.equal(harness.calls.click, 5);
+  assert.deepEqual(harness.calls.reports, [
+    "detected",
+    "unresolved",
+    "approved"
+  ]);
+});
+
+test("controller retries after a failed click callback", () => {
+  const harness = makeHarness({ clickResult: false });
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.deepEqual(harness.scan(), {
+    status: "click_failed",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 1);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
+
+  harness.setClick(true);
+  assert.equal(harness.scan().status, "waiting");
+  assert.equal(harness.calls.click, 1);
+
+  harness.advance(1000);
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 2);
+
+  harness.advance(100);
+  harness.setResult({ status: "none", prompt: null, tokens: [] });
+  assert.equal(harness.scan().status, "idle");
+  assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
+});
+
+test("controller treats a throwing click callback as a failed click and retries later", () => {
+  const harness = makeHarness({ clickThrows: true });
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.equal(harness.scan().status, "click_failed");
+  assert.equal(harness.calls.click, 1);
+
+  harness.setClick(true);
+  harness.advance(1000);
+  assert.equal(harness.scan().status, "clicked");
+  assert.equal(harness.calls.click, 2);
+});
+
+test("controller clicks a later distinct prompt after overlapping prompts clear", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-1"
+  });
+  assert.equal(harness.calls.click, 1);
+
+  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+
+  harness.advance(100);
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+  assert.deepEqual(harness.calls.reports, ["detected"]);
+  assert.equal(harness.calls.click, 1);
+
+  harness.advance(1000);
+  harness.setResult(matchedPrompt("prompt-2"));
+  assert.deepEqual(harness.scan(), {
+    status: "clicked",
+    token: "prompt-2"
+  });
+  assert.equal(harness.calls.click, 2);
+  assert.deepEqual(harness.calls.reports, ["detected", "detected"]);
+});
+
+test("controller verifies approval when the clicked token disappears during overlapping prompts", () => {
+  const harness = makeHarness();
+
+  assert.equal(harness.scan().status, "idle");
+  harness.setResult(matchedPrompt("prompt-1"));
+  assert.equal(harness.scan().status, "clicked");
+
+  harness.advance(100);
+  harness.setResult(ambiguousPrompts("prompt-2", "prompt-3"));
+  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
+  assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
+  assert.equal(harness.calls.click, 1);
 
   harness.setResult(matchedPrompt("prompt-2"));
   assert.deepEqual(harness.scan(), {
@@ -261,60 +348,28 @@ test("controller does not retry unresolved prompts but can click a later distinc
     token: "prompt-2"
   });
   assert.equal(harness.calls.click, 2);
-
-  harness.advance(100);
-  harness.setResult(matchedPrompt("prompt-3"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-3"
-  });
-  assert.equal(harness.calls.click, 3);
-  assert.deepEqual(harness.calls.reports, [
-    "detected",
-    "unresolved",
-    "detected",
-    "approved",
-    "detected"
-  ]);
 });
 
-test("controller reports click failures once and never retries that prompt", () => {
+test("controller tolerates unavailable scans and still clicks the next valid prompt", () => {
   const harness = makeHarness();
 
   assert.equal(harness.scan().status, "idle");
+  harness.setResult({ status: "unavailable", prompt: null, tokens: null });
+  assert.deepEqual(harness.scan(), { status: "unavailable", token: null });
+  assert.equal(harness.calls.click, 0);
+
+  harness.setFindThrows(true);
+  assert.deepEqual(harness.scan(), { status: "unavailable", token: null });
+  assert.equal(harness.calls.click, 0);
+
+  harness.setFindThrows(false);
   harness.setResult(matchedPrompt("prompt-1"));
-  harness.setClick(false);
   assert.deepEqual(harness.scan(), {
-    status: "click_failed",
+    status: "clicked",
     token: "prompt-1"
   });
   assert.equal(harness.calls.click, 1);
-  assert.deepEqual(harness.calls.reports, ["detected", "click_failed"]);
-
-  harness.setClick(true);
-  assert.equal(harness.scan().status, "waiting");
-  assert.equal(harness.scan().status, "waiting");
-  assert.equal(harness.calls.click, 1);
-  assert.deepEqual(harness.calls.reports, ["detected", "click_failed"]);
-
-  harness.setResult({ status: "none", prompt: null });
-  assert.equal(harness.scan().status, "idle");
-
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.equal(harness.scan().status, "clicked");
-  assert.equal(harness.calls.click, 2);
-});
-
-test("controller treats a throwing click callback as a failed click", () => {
-  const harness = makeHarness({ clickThrows: true });
-
-  assert.equal(harness.scan().status, "idle");
-  harness.setResult(matchedPrompt("prompt-1"));
-  assert.equal(harness.scan().status, "click_failed");
-  assert.equal(harness.calls.click, 1);
-  assert.deepEqual(harness.calls.reports, ["detected", "click_failed"]);
-  assert.equal(harness.scan().status, "waiting");
-  assert.equal(harness.calls.click, 1);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
 });
 
 test("controller waits for a ready prompt before clicking", () => {
@@ -331,7 +386,6 @@ test("controller waits for a ready prompt before clicking", () => {
 
   assert.equal(harness.scan().status, "not_ready");
   assert.equal(harness.calls.click, 0);
-  assert.deepEqual(harness.calls.reports, ["detected"]);
 
   harness.setResult(matchedPrompt("prompt-1", true));
   assert.deepEqual(harness.scan(), {
@@ -352,7 +406,6 @@ test("controller reveals an offscreen prompt once before clicking", () => {
   });
   assert.equal(harness.calls.reveal, 1);
   assert.equal(harness.calls.click, 0);
-  assert.deepEqual(harness.calls.reports, ["detected"]);
 
   assert.deepEqual(harness.scan(), {
     status: "not_ready",
@@ -401,143 +454,7 @@ test("controller does not retry when revealing a prompt fails", () => {
   }
 });
 
-test("controller stays armed through ambiguous prompts and clicks once one prompt is clear", () => {
-  const harness = makeHarness();
-
-  assert.equal(harness.scan().status, "idle");
-  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
-  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
-  assert.equal(harness.calls.click, 0);
-
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-2"
-  });
-  assert.equal(harness.calls.click, 1);
-});
-
-test("controller handles overlapping prompts without skipping or double-clicking", () => {
-  const harness = makeHarness();
-
-  assert.equal(harness.scan().status, "idle");
-  harness.setResult(matchedPrompt("prompt-1"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-1"
-  });
-  assert.equal(harness.calls.click, 1);
-
-  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
-  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
-
-  harness.advance(100);
-  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
-  assert.deepEqual(harness.calls.reports, ["detected", "unresolved"]);
-  assert.equal(harness.calls.click, 1);
-
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-2"
-  });
-  assert.equal(harness.calls.click, 2);
-
-  harness.advance(100);
-  assert.deepEqual(harness.scan(), {
-    status: "waiting",
-    token: "prompt-2"
-  });
-
-  harness.setResult(ambiguousPrompts("prompt-1", "prompt-2"));
-  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
-
-  harness.setResult(matchedPrompt("prompt-1"));
-  assert.deepEqual(harness.scan(), {
-    status: "waiting",
-    token: "prompt-1"
-  });
-  assert.equal(harness.calls.click, 2);
-});
-
-test("controller verifies approval when the clicked token disappears during overlapping prompts", () => {
-  const harness = makeHarness();
-
-  assert.equal(harness.scan().status, "idle");
-  harness.setResult(matchedPrompt("prompt-1"));
-  assert.equal(harness.scan().status, "clicked");
-
-  harness.advance(100);
-  harness.setResult(ambiguousPrompts("prompt-2", "prompt-3"));
-  assert.deepEqual(harness.scan(), { status: "ambiguous", token: null });
-  assert.deepEqual(harness.calls.reports, ["detected", "approved"]);
-  assert.equal(harness.calls.click, 1);
-
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-2"
-  });
-  assert.equal(harness.calls.click, 2);
-});
-
-test("controller fails closed after unavailable or throwing scans", () => {
-  for (const [label, breakScan, repairScan] of [
-    [
-      "unavailable",
-      (harness) => harness.setResult({ status: "unavailable", prompt: null }),
-      () => {}
-    ],
-    [
-      "throwing lookup",
-      (harness) => harness.setFindThrows(true),
-      (harness) => harness.setFindThrows(false)
-    ]
-  ]) {
-    const harness = makeHarness();
-    assert.equal(harness.scan().status, "idle", label);
-
-    breakScan(harness);
-    const broken = harness.scan();
-    assert.equal(broken.status, "unavailable", label);
-    assert.equal(broken.token, null, label);
-    assert.equal(harness.calls.click, 0, label);
-
-    repairScan(harness);
-    harness.setResult(matchedPrompt("prompt-1"));
-    assert.deepEqual(
-      harness.scan(),
-      { status: "suppressed", token: "prompt-1" },
-      label
-    );
-    assert.equal(harness.calls.click, 0, label);
-    assert.deepEqual(harness.calls.reports, ["detected", "suppressed"], label);
-  }
-});
-
-test("controller disarm immediately leaves a visible prompt for the user", () => {
-  const harness = makeHarness();
-
-  assert.equal(harness.scan().status, "idle");
-  assert.equal(harness.disarm(), false);
-  harness.setResult(matchedPrompt("prompt-1"));
-  assert.deepEqual(harness.scan(), {
-    status: "suppressed",
-    token: "prompt-1"
-  });
-  assert.equal(harness.calls.click, 0);
-
-  harness.setResult({ status: "none", prompt: null, tokens: [] });
-  assert.equal(harness.scan().status, "idle");
-  harness.setResult(matchedPrompt("prompt-2"));
-  assert.deepEqual(harness.scan(), {
-    status: "clicked",
-    token: "prompt-2"
-  });
-  assert.equal(harness.calls.click, 1);
-});
-
-test("controller pauses without clicking and disarms after monitoring turns off", () => {
+test("controller pauses without clicking while monitoring is off and clicks after it resumes", () => {
   const harness = makeHarness();
 
   assert.equal(harness.scan().status, "idle");
@@ -553,11 +470,11 @@ test("controller pauses without clicking and disarms after monitoring turns off"
 
   harness.setState({ monitoringActive: true });
   assert.deepEqual(harness.scan(), {
-    status: "suppressed",
+    status: "clicked",
     token: "prompt-1"
   });
-  assert.equal(harness.calls.click, 0);
-  assert.deepEqual(harness.calls.reports, ["detected", "suppressed"]);
+  assert.equal(harness.calls.click, 1);
+  assert.deepEqual(harness.calls.reports, ["detected"]);
 });
 
 test("controller keeps working when the report callback throws", () => {
@@ -569,7 +486,7 @@ test("controller keeps working when the report callback throws", () => {
   assert.equal(harness.calls.click, 1);
 
   harness.advance(100);
-  harness.setResult({ status: "none", prompt: null });
+  harness.setResult({ status: "none", prompt: null, tokens: [] });
   assert.equal(harness.scan().status, "idle");
   assert.equal(harness.calls.click, 1);
 });

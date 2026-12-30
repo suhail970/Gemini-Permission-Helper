@@ -137,7 +137,7 @@ function renderControls() {
     elements.autoApproveState.textContent = "On";
     elements.autoApproveState.dataset.state = "on";
     elements.autoApproveDescription.textContent =
-      "Clicks only the verified Allow button for Gemini's Browser request, once per prompt. Prompts already open when enabled are left for you.";
+      "Clicks the verified Allow button for Gemini's Browser request, including prompts already open. Retries automatically if needed.";
   } else if (view.autoApprovalEnabled) {
     elements.autoApproveState.textContent = "Waiting";
     elements.autoApproveState.dataset.state = "waiting";
@@ -147,7 +147,7 @@ function renderControls() {
     elements.autoApproveState.textContent = "Off";
     elements.autoApproveState.dataset.state = "off";
     elements.autoApproveDescription.textContent = view.monitoringActive
-      ? "Clicks only the verified Allow button for Gemini's Browser request, once per prompt. Prompts already open when enabled are left for you."
+      ? "Clicks the verified Allow button for Gemini's Browser request, including prompts already open. Retries automatically if needed."
       : "Turn monitoring on before changing automatic approval.";
   }
 
@@ -371,7 +371,7 @@ async function toggleAutoApproval() {
         enabled
       }),
     enabled
-      ? "Automatic approval is on for future Browser prompts. A prompt already open is left for you."
+      ? "Automatic approval is on. Open and new Browser prompts are handled automatically."
       : "Automatic approval is off."
   );
 }

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const CONTENT_VERSION = "0.2.6";
+  const CONTENT_VERSION = "0.2.7";
   const STORAGE_KEY = "gphState";
   const SCAN_DEBOUNCE_MS = 120;
   const SAFETY_SCAN_INTERVAL_MS = 750;
@@ -113,10 +113,6 @@
           localState.autoApproveEnabled &&
           !localState.emergencyStop
         : localState.monitoringActive && localState.autoApproveEnabled;
-
-    if (!localState.autoApprovalActive) {
-      controller.disarm();
-    }
 
     syncBackgroundAssist();
     scheduleScan(0);
@@ -248,15 +244,78 @@
       return false;
     }
 
+    const view = button.ownerDocument ? button.ownerDocument.defaultView : null;
+    const rect =
+      typeof button.getBoundingClientRect === "function"
+        ? button.getBoundingClientRect()
+        : { left: 0, top: 0, width: 0, height: 0 };
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    const base = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: view || undefined,
+      clientX,
+      clientY,
+      screenX: clientX,
+      screenY: clientY,
+      button: 0,
+      detail: 1
+    };
+
     if (typeof button.focus === "function") {
       try {
         button.focus({ preventScroll: true });
       } catch {
-        // Focus is best-effort and can be blocked in a background tab.
       }
     }
 
-    button.click();
+    const dispatch = (constructorName, type, buttons, extra = {}) => {
+      if (!view || typeof view[constructorName] !== "function") {
+        return false;
+      }
+      try {
+        button.dispatchEvent(
+          new view[constructorName](type, {
+            ...base,
+            buttons,
+            ...extra
+          })
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    dispatch("PointerEvent", "pointerdown", 1, {
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      pressure: 0.5
+    });
+    dispatch("MouseEvent", "mousedown", 1);
+    if (button.isConnected === false) {
+      return true;
+    }
+
+    dispatch("PointerEvent", "pointerup", 0, {
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      pressure: 0
+    });
+    dispatch("MouseEvent", "mouseup", 0);
+    if (button.isConnected === false) {
+      return true;
+    }
+
+    try {
+      button.click();
+    } catch {
+      return false;
+    }
     return true;
   }
 
@@ -282,7 +341,6 @@
     }
 
     applyState(response.state);
-    controller.arm();
   }
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

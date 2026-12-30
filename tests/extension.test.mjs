@@ -17,7 +17,7 @@ const manifest = JSON.parse(readProjectFile("manifest.json"));
 test("manifest uses MV3 with minimal permissions and Gemini-only access", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Gemini Permission Helper");
-  assert.equal(manifest.version, "0.2.6");
+  assert.equal(manifest.version, "0.2.7");
   assert.equal(manifest.minimum_chrome_version, "120");
   assert.equal(
     manifest.version,
@@ -77,13 +77,15 @@ test("background scans hidden Gemini tabs without activating tabs or focusing wi
   assert.doesNotMatch(source, /WATCHDOG_FALLBACK/);
 });
 
-test("content synchronously disarms auto approval when it becomes inactive", () => {
+test("content sends a pointer and mouse sequence before clicking Allow", () => {
   const source = readProjectFile("content.js");
 
-  assert.match(
-    source,
-    /if \(!localState\.autoApprovalActive\) \{\s*controller\.disarm\(\);\s*\}/
-  );
+  assert.doesNotMatch(source, /controller\.(arm|disarm)\(/);
+  assert.match(source, /dispatch\("PointerEvent", "pointerdown", 1/);
+  assert.match(source, /dispatch\("MouseEvent", "mousedown", 1\)/);
+  assert.match(source, /dispatch\("PointerEvent", "pointerup", 0/);
+  assert.match(source, /dispatch\("MouseEvent", "mouseup", 0\)/);
+  assert.match(source, /button\.click\(\)/);
 });
 
 test("every manifest file reference exists and icons are real PNG files", () => {

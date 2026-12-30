@@ -155,7 +155,7 @@
             <span class="stat-label">Needs review</span>
           </div>
           <div id="statReview" class="stat-value">0</div>
-          <p class="stat-hint">Prompts left for you to check</p>
+          <p class="stat-hint">Prompts needing a manual check</p>
         </article>
 
         <article class="stat-card accent-rose">
@@ -219,7 +219,7 @@
                   <span id="autoApproveLabel" class="control-title">Automatic approval</span>
                   <span id="autoApproveState" class="control-state" data-state="loading">Checking</span>
                 </div>
-                <p id="autoApproveDescription">Clicks only the verified Allow button for Gemini's Browser request, once per prompt. Prompts already open when enabled are left for you.</p>
+                <p id="autoApproveDescription">Clicks the verified Allow button for Gemini's Browser request, including prompts already open. Retries automatically if needed.</p>
               </div>
               <button id="autoApproveSwitch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="autoApproveLabel" aria-describedby="autoApproveDescription" disabled>
                 <span class="switch-knob" aria-hidden="true"></span>
@@ -363,7 +363,7 @@
           <div>
             <p class="section-eyebrow">Audit trail</p>
             <h2 id="activityHeading">Recent activity</h2>
-            <p class="card-subtitle">Automatic approvals and prompts left for you are recorded here with their date and time.</p>
+            <p class="card-subtitle">Automatic approvals and retry notices are recorded here with their date and time.</p>
           </div>
           <span class="pill pill-neutral">Newest first</span>
         </div>

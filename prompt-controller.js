@@ -2,6 +2,9 @@
   "use strict";
 
   const DEFAULT_VERIFY_DELAY_MS = 2200;
+  const RETRY_BASE_DELAY_MS = 1000;
+  const RETRY_MAX_DELAY_MS = 10000;
+  const REVIEW_AFTER_ATTEMPTS = 3;
 
   function createPromptController(options = {}) {
     const {
@@ -33,21 +36,6 @@
 
     const promptStates = new Map();
     let verification = null;
-    let autoArmed = false;
-
-    function stateFor(token) {
-      let promptState = promptStates.get(token);
-      if (!promptState) {
-        promptState = {
-          detected: false,
-          revealed: false,
-          attempted: false,
-          held: false
-        };
-        promptStates.set(token, promptState);
-      }
-      return promptState;
-    }
 
     function emit(kind) {
       try {
@@ -60,27 +48,40 @@
     function lookupPrompt() {
       try {
         const result = findPrompt();
-        if (!result || typeof result !== "object" || typeof result.status !== "string") {
-          return { status: "unavailable", prompt: null };
+        if (
+          !result ||
+          typeof result !== "object" ||
+          typeof result.status !== "string"
+        ) {
+          return { status: "unavailable", prompt: null, tokens: null };
         }
         return result;
       } catch {
-        return { status: "unavailable", prompt: null };
+        return { status: "unavailable", prompt: null, tokens: null };
       }
     }
 
-    function arm() {
-      const state = getState() || {};
-      if (state.monitoringActive === true && state.autoApprovalActive === true) {
-        autoArmed = true;
-        return true;
+    function stateFor(token) {
+      let promptState = promptStates.get(token);
+      if (!promptState) {
+        promptState = {
+          detected: false,
+          revealed: false,
+          attempts: 0,
+          nextAttemptAt: 0,
+          reviewReported: false
+        };
+        promptStates.set(token, promptState);
       }
-      return false;
+      return promptState;
     }
 
-    function disarm() {
-      autoArmed = false;
-      return false;
+    function retryDelay(attempts) {
+      const exponent = Math.max(0, Math.min(4, attempts - 1));
+      return Math.min(
+        RETRY_MAX_DELAY_MS,
+        RETRY_BASE_DELAY_MS * Math.pow(2, exponent)
+      );
     }
 
     function scan() {
@@ -127,33 +128,35 @@
               : status === "matched" &&
                 prompt !== null &&
                 prompt.token === verification.token;
-          const outcome =
-            verification.vanished && !stillSame ? "approved" : "unresolved";
+          const gone = verification.vanished && !stillSame;
+          const promptState = stateFor(verification.token);
           verification = null;
-          emit(outcome);
+
+          if (gone) {
+            emit("approved");
+          } else {
+            promptState.nextAttemptAt =
+              currentTime + retryDelay(promptState.attempts);
+            if (
+              !promptState.reviewReported &&
+              promptState.attempts >= REVIEW_AFTER_ATTEMPTS
+            ) {
+              promptState.reviewReported = true;
+              emit("unresolved");
+            }
+          }
         }
       }
 
       if (!monitoring) {
-        autoArmed = false;
         return { status: "paused", token: null };
       }
 
-      if (!autoActive) {
-        autoArmed = false;
-      }
-
       if (status === "none") {
-        if (autoActive) {
-          autoArmed = true;
-        }
         return { status: "idle", token: null };
       }
 
       if (!prompt) {
-        if (status !== "ambiguous") {
-          autoArmed = false;
-        }
         return { status, token: null };
       }
 
@@ -163,18 +166,17 @@
         emit("detected");
       }
 
-      if (verification || promptState.attempted || promptState.held) {
+      if (verification) {
         return { status: "waiting", token: prompt.token };
       }
 
       if (!autoActive) {
+        promptState.nextAttemptAt = 0;
         return { status: "observed", token: prompt.token };
       }
 
-      if (!autoArmed) {
-        promptState.held = true;
-        emit("suppressed");
-        return { status: "suppressed", token: prompt.token };
+      if (currentTime < promptState.nextAttemptAt) {
+        return { status: "waiting", token: prompt.token };
       }
 
       if (!prompt.ready) {
@@ -204,13 +206,13 @@
         clicked = false;
       }
 
-      promptState.attempted = true;
       if (!clicked) {
-        promptState.held = true;
-        emit("click_failed");
+        promptState.nextAttemptAt = currentTime + RETRY_BASE_DELAY_MS;
         return { status: "click_failed", token: prompt.token };
       }
 
+      promptState.attempts += 1;
+      promptState.nextAttemptAt = 0;
       verification = {
         token: prompt.token,
         deadline: currentTime + verifyDelayMs,
@@ -220,7 +222,7 @@
       return { status: "clicked", token: prompt.token };
     }
 
-    return Object.freeze({ arm, disarm, scan });
+    return Object.freeze({ scan });
   }
 
   globalThis.GPHPromptController = Object.freeze({

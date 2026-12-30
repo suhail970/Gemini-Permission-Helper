@@ -113,7 +113,7 @@ function renderControls() {
     elements.autoApproveState.textContent = "On";
     elements.autoApproveState.dataset.state = "on";
     elements.autoApproveDescription.textContent =
-      "Clicks only the verified Allow button for Gemini's Browser request, once per prompt.";
+      "Clicks the verified Allow button for Gemini's Browser request, including prompts already open.";
   } else if (view.autoApprovalEnabled) {
     elements.autoApproveState.textContent = "Waiting";
     elements.autoApproveState.dataset.state = "waiting";
@@ -123,7 +123,7 @@ function renderControls() {
     elements.autoApproveState.textContent = "Off";
     elements.autoApproveState.dataset.state = "off";
     elements.autoApproveDescription.textContent = view.monitoringActive
-      ? "Clicks only the verified Allow button for Gemini's Browser request, once per prompt."
+      ? "Clicks the verified Allow button for Gemini's Browser request, including prompts already open."
       : "Turn monitoring on to change automatic approval.";
   }
 

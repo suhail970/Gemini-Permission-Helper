@@ -255,20 +255,19 @@ const ACTIVITY_COPY = Object.freeze({
   approved: Object.freeze({
     outcome: "approved",
     title: "Allow clicked automatically",
-    detail:
-      "Allow was clicked once and the verified Gemini Browser prompt closed."
+    detail: "Allow was clicked and the verified Gemini Browser prompt closed."
   }),
   unresolved: Object.freeze({
     outcome: "needs_review",
-    title: "Prompt still showing",
+    title: "Prompt still showing - retrying",
     detail:
-      "Allow was clicked once, but the prompt did not close. It was not clicked again. Check Gemini manually."
+      "Allow was clicked several times, but the prompt has not closed yet. Automatic approval will keep trying. You can also check Gemini manually."
   }),
   click_failed: Object.freeze({
     outcome: "needs_review",
     title: "Allow was not clicked",
     detail:
-      "The prompt changed or was not ready at the last check, so no click was made. Check Gemini manually."
+      "The prompt changed or was not ready at the last check. Automatic approval will try again."
   }),
   suppressed: Object.freeze({
     outcome: "needs_review",
