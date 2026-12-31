@@ -1,9 +1,8 @@
 (() => {
   "use strict";
 
-  const BANNER_SELECTOR = "gem-banner.remy-confirmation-card-v2.variant-overlay";
+  const BANNER_SELECTOR = "section.gem-banner-container";
   const TITLE_TEXT = "Browser";
-  const PROMPT_TEXT = "Let Gemini take this action to complete your task?";
   const DISCLAIMER_TEXT =
     "Review actions and info you may consider sensitive. Review risks";
   const DENY_TEXT = "Don't allow";
@@ -166,24 +165,13 @@
 
     if (
       !banner ||
-      banner.localName !== "gem-banner" ||
-      !banner.classList.contains("remy-confirmation-card-v2") ||
-      !banner.classList.contains("variant-overlay")
+      banner.localName !== "section" ||
+      !banner.classList.contains("gem-banner-container")
     ) {
       return null;
     }
 
-    const variant = banner.getAttribute("variant");
-    if (typeof variant !== "string" || variant.toLowerCase() !== "overlay") {
-      return null;
-    }
-
     if (requireVisible && !isElementVisible(banner)) {
-      return null;
-    }
-
-    const containers = banner.querySelectorAll("section.gem-banner-container");
-    if (containers.length !== 1) {
       return null;
     }
 
@@ -217,7 +205,7 @@
     const promptParagraphs = bodyRows[0].querySelectorAll(".body-text p");
     if (
       promptParagraphs.length !== 1 ||
-      normalizeText(promptParagraphs[0].textContent) !== PROMPT_TEXT
+      normalizeText(promptParagraphs[0].textContent).length === 0
     ) {
       return null;
     }

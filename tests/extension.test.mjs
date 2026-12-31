@@ -17,7 +17,7 @@ const manifest = JSON.parse(readProjectFile("manifest.json"));
 test("manifest uses MV3 with minimal permissions and Gemini-only access", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Gemini Permission Helper");
-  assert.equal(manifest.version, "0.2.7");
+  assert.equal(manifest.version, "0.2.8");
   assert.equal(manifest.minimum_chrome_version, "120");
   assert.equal(
     manifest.version,
@@ -86,6 +86,24 @@ test("content sends a pointer and mouse sequence before clicking Allow", () => {
   assert.match(source, /dispatch\("PointerEvent", "pointerup", 0/);
   assert.match(source, /dispatch\("MouseEvent", "mouseup", 0\)/);
   assert.match(source, /button\.click\(\)/);
+});
+
+test("prompt detector matches Browser prompts by structure across wording changes", () => {
+  const source = readProjectFile("prompt-detector.js");
+
+  assert.match(
+    source,
+    /const BANNER_SELECTOR = "section\.gem-banner-container";/
+  );
+  assert.doesNotMatch(source, /remy-confirmation-card-v2|variant-overlay/);
+  assert.doesNotMatch(source, /Let Gemini take this action/);
+  assert.match(
+    source,
+    /normalizeText\(promptParagraphs\[0\]\.textContent\)\.length === 0/
+  );
+  assert.match(source, /normalizeText\(titleNodes\[0\]\.textContent\) !== TITLE_TEXT/);
+  assert.match(source, /normalizeText\(denyButton\.textContent\) !== DENY_TEXT/);
+  assert.match(source, /normalizeText\(allowButton\.textContent\) !== ALLOW_TEXT/);
 });
 
 test("every manifest file reference exists and icons are real PNG files", () => {

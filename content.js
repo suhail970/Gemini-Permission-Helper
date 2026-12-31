@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const CONTENT_VERSION = "0.2.7";
+  const CONTENT_VERSION = "0.2.8";
   const STORAGE_KEY = "gphState";
   const SCAN_DEBOUNCE_MS = 120;
   const SAFETY_SCAN_INTERVAL_MS = 750;
